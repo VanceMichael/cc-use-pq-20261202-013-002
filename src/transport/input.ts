@@ -20,6 +20,13 @@ export function explanation(value: unknown, field: string) {
     return value.trim();
 }
 
+export function optionalExplanation(value: unknown, field: string): string | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    return explanation(value, field);
+}
+
 export function count(value: unknown, field: string, min: number, max: number) {
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
         invalid('integer', `${field}须为 ${min} 至 ${max} 的整数`);
@@ -128,4 +135,32 @@ export function list<T>(value: unknown, label: string, maximum: number, read: (i
         invalid('list', `${label}需要 1 至 ${maximum} 项`);
     }
     return value.map(item => read(body(item)));
+}
+
+export function groupApplication(data: ObjectInput, tenant: string) {
+    const windowValue = window(data);
+    // The two legs are the core of the request; accept the common field names
+    // used by callers while the canonical shape is `legs`.
+    const rawLegs = data.legs ?? data.items ?? data.resources ?? data.pools;
+    if (!Array.isArray(rawLegs) || rawLegs.length !== 2) {
+        invalid('group_legs', '成组申请须恰好包含两条资源腿');
+    }
+    const legs = rawLegs.map((raw, index) => {
+        const item: ObjectInput = typeof raw === 'string' ? { poolId: raw } : body(raw);
+        const keyValue = item.key ?? item.id ?? item.name;
+        return {
+            key: keyValue === undefined ? `leg-${index + 1}` : identifier(keyValue, '资源腿编号'),
+            poolId: identifier(item.poolId ?? item.pool, '资源池'),
+            units: count(item.units, '资源数', 1, 256),
+            timeout: item.timeout === undefined ? 45 : count(item.timeout, '短时占位分钟数', 1, 90),
+        };
+    });
+    return {
+        id: identifier(data.id, '成组申请'),
+        tenant,
+        ...windowValue,
+        maximum: count(data.maximum, '整单费用上限', 1, 1_000_000_000_000),
+        voucherId: optionalId(data.voucherId, '算力券'),
+        legs,
+    };
 }

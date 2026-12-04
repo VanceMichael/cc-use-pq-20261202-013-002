@@ -2,6 +2,7 @@ import { absent, allow, owns, type Actor, type Minute } from '../core.js';
 import { getAllocation, getPool } from '../inventory/pools.js';
 import { quoteById, orderById, viewOffer, type Order } from './contracts.js';
 import { summary } from '../metering/usage.js';
+import * as groups from '../groups/group.js';
 import type { State } from '../store.js';
 
 function access(actor: Actor, tenant: string, supplier: string): void {
@@ -13,7 +14,6 @@ function access(actor: Actor, tenant: string, supplier: string): void {
         allow(actor, 'dispatcher', 'finance');
     }
 }
-
 export function quoteView(state: State, id: string, actor: Actor, now: Minute) {
     const offer = quoteById(state.quotes, id);
     access(actor, offer.tenant, offer.supplier);
@@ -36,6 +36,9 @@ export function invoiceView(state: State, receipt: string, actor: Actor) {
     const id = state.ledger.receipts[receipt];
     if (!id) {
         absent('receipt_missing', '没有查到结算回执');
+    }
+    if (id.startsWith(groups.RECEIPT_PREFIX)) {
+        return groups.readGroupInvoice(state, id, actor);
     }
     const record = orderById(state.orders, id);
     access(actor, record.tenant, record.supplier);
@@ -98,5 +101,5 @@ export function pending(state: State, now: Minute, supplier?: string) {
             readyForBill.push({ id: order.id, outcome: order.outcome, supplier: order.supplier });
         }
     }
-    return { unused, live, needsUse, readyForBill };
+    return { unused, live, needsUse, readyForBill, groups: groups.pendingGroups(state, now, supplier) };
 }

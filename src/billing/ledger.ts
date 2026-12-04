@@ -28,6 +28,8 @@ export interface Commitment {
     ceiling: number;
     state: 'held' | 'closed';
     receipt?: string;
+    /** Multiple leg receipts share one grouped commitment. */
+    receipts?: string[];
     walletPaid?: number;
     voucherPaid?: number;
     closedAt?: Minute;

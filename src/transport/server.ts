@@ -6,9 +6,10 @@ import * as input from './input.js';
 import { mutations } from './mutations.js';
 import { queries } from './queries.js';
 import { supplierMutations, supplierQueries } from './supplier-operations.js';
+import { groupMutations, groupQueries } from './group-routes.js';
 
-const readRoutes = [...queries, ...supplierQueries];
-const writeRoutes = [...mutations, ...supplierMutations];
+const readRoutes = [...queries, ...supplierQueries, ...groupQueries];
+const writeRoutes = [...mutations, ...supplierMutations, ...groupMutations];
 
 const maxBytes = 40 * 1024;
 

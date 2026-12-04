@@ -3,6 +3,7 @@ import { report, restore, faultForTermination, activeIncident, poolHistory } fro
 import { getPool } from '../inventory/pools.js';
 import { orderById } from '../orders/contracts.js';
 import { retireOffers, terminateForFault } from '../orders/workflow.js';
+import * as groups from '../groups/group.js';
 import type { Route } from './mutations.js';
 import type { QueryRoute } from './queries.js';
 import * as input from './input.js';
@@ -19,7 +20,9 @@ export const supplierMutations: Route[] = [
                 title: input.explanation(data.title, '影响说明'),
                 observed: input.time(data.observed, '观察时间'),
             }, now);
-            return { incident, affected, revoked: retireOffers(state, offers, '资源池故障', now) };
+            const revoked = retireOffers(state, offers, '资源池故障', now);
+            const groupsEnded = groups.endGroupsForPool(state, pool.id, 'incident', '资源池故障，成组申请无法继续报价确认', now, actor);
+            return { incident, affected, revoked, groupsEnded };
         },
     },
     {

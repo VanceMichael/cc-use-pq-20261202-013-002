@@ -8,6 +8,7 @@ import type { Ledger } from './billing/ledger.js';
 import type { Incident } from './inventory/incidents.js';
 import type { Meter } from './metering/usage.js';
 import type { Offer, Order } from './orders/contracts.js';
+import type { Group } from './groups/group.js';
 
 export interface State {
     inventory: Inventory;
@@ -17,6 +18,7 @@ export interface State {
     meters: Record<string, Meter>;
     quotes: Record<string, Offer>;
     orders: Record<string, Order>;
+    groups: Record<string, Group>;
 }
 
 interface Audit {
@@ -72,6 +74,7 @@ function empty(): Stored {
             meters: {},
             quotes: {},
             orders: {},
+            groups: {},
         },
         writes: [],
     };
@@ -92,6 +95,10 @@ function readSnapshot(file: string): Stored {
     if (document.schema !== 1 || !document.state || !Array.isArray(document.writes)
         || document.writes.some((item, index) => item.revision !== index + 1)) {
         throw new Error('不能读取这个版本的办理快照');
+    }
+    // Additive grouped-rental slice: snapshots from the single-pool build predate it.
+    if (!document.state.groups) {
+        document.state.groups = {};
     }
     return document;
 }

@@ -7,6 +7,7 @@ import { ingest } from '../metering/deliveries.js';
 import * as usage from '../metering/usage.js';
 import * as contract from '../orders/contracts.js';
 import * as workflow from '../orders/workflow.js';
+import * as groups from '../groups/group.js';
 import * as input from './input.js';
 
 export interface Input {
@@ -65,21 +66,25 @@ export const mutations: Route[] = [
         path: /^\/pools\/([^/]+)\/state$/,
         action: 'change_pool_state',
         execute: context => {
-            const { state, now, data } = context;
+            const { state, now, data, actor } = context;
             const record = controlledPool(context);
             const next = input.pick(data.state, '状态', ['open', 'draining']);
             inventory.changeState(state.inventory, record.id, next);
             const affected = next === 'draining' ? Object.values(state.quotes)
                 .filter(offer => offer.poolId === record.id && offer.phase === 'offered')
                 .map(offer => offer.id) : [];
-            return { pool: record, withdrawn: workflow.retireOffers(state, affected, '资源池暂停接单', now) };
+            const withdrawn = workflow.retireOffers(state, affected, '资源池暂停接单', now);
+            const groupsEnded = next === 'draining'
+                ? groups.endGroupsForPool(state, record.id, 'pool_blocked', '资源池暂停接单', now, actor)
+                : [];
+            return { pool: record, withdrawn, groupsEnded };
         },
     },
     {
         path: /^\/pools\/([^/]+)\/maintenance$/,
         action: 'add_maintenance',
         execute: context => {
-            const { state, now, data } = context;
+            const { state, now, data, actor } = context;
             const record = controlledPool(context);
             const maintenance = {
                 id: input.identifier(data.id, '维护编号'),
@@ -87,8 +92,12 @@ export const mutations: Route[] = [
                 ...input.window(data),
             };
             const affected = inventory.blockWindow(state.inventory, record.id, maintenance, now);
-            const withdrawn = workflow.retireOffers(state, affected, '租用窗口与维护重合', now);
-            return { pool: record, withdrawn };
+            // Ordinary quotes share their id with their allocation; group legs
+            // use composite allocation ids and are cascaded as whole applications.
+            const quoteIds = affected.filter(id => Object.hasOwn(state.quotes, id));
+            const withdrawn = workflow.retireOffers(state, quoteIds, '租用窗口与维护重合', now);
+            const groupsEnded = groups.endGroupsForPool(state, record.id, 'pool_blocked', '租用窗口与维护重合', now, actor);
+            return { pool: record, withdrawn, groupsEnded };
         },
     },
     {
@@ -262,7 +271,9 @@ export const mutations: Route[] = [
         action: 'expire_quotes',
         execute: ({ state, actor, now }) => {
             allow(actor, 'dispatcher');
-            return { expired: workflow.expirySweep(state, now) };
+            const expired = workflow.expirySweep(state, now);
+            const groupSweep = groups.sweepGroups(state, now);
+            return { expired, groups: groupSweep };
         },
     },
 ];
